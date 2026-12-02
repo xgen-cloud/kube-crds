@@ -108,6 +108,20 @@
               },
               "type": "array"
             },
+            "databaseEdition": {
+              "description": "Type of database topology.\nSetting this field to \"INFINITE\" creates an Atlas Infinite cluster, where compute is detached\nfrom storage. Atlas assigns the edition at creation time and refuses to change it afterwards,\nso the field is immutable. Leave it unset to let Atlas pick the default edition.\nAn Atlas Infinite cluster may be a REPLICASET or SHARDED, but must use exactly one region\nand exactly two electable nodes, and cannot change its topology afterwards. Atlas reports\nit as CONTINUOUS and manages its storage, so versionReleaseSystem, pitEnabled,\nautoScaling.diskGB, diskSizeGB and diskIOPS are not configurable on it. On an Atlas Infinite cluster backupEnabled instead selects\nAdditional Backup Retention, and defaults to enabled: backups always run either way.",
+              "enum": [
+                "CORE",
+                "INFINITE"
+              ],
+              "type": "string",
+              "x-kubernetes-validations": [
+                {
+                  "message": "databaseEdition is immutable",
+                  "rule": "self == oldSelf"
+                }
+              ]
+            },
             "diskSizeGB": {
               "description": "Capacity, in gigabytes, of the host's root volume.\nIncrease this number to add capacity, up to a maximum possible value of 4096 (i.e., 4 TB).\nThis value must be a positive integer.\nThe parameter is required if replicationSpecs are configured.",
               "maximum": 4096,
@@ -223,15 +237,17 @@
               "items": {
                 "properties": {
                   "numShards": {
-                    "description": "Positive integer that specifies the number of shards to deploy in each specified zone.\nIf you set this value to 1 and clusterType is SHARDED, MongoDB Cloud deploys a single-shard sharded cluster.\nDon't create a sharded cluster with a single shard for production environments.\nSingle-shard sharded clusters don't provide the same benefits as multi-shard configurations",
+                    "description": "Positive integer that specifies the number of shards to deploy in each specified zone.\nIf you set this value to 1 and clusterType is SHARDED, MongoDB Cloud deploys a single-shard sharded cluster.\nDon't create a sharded cluster with a single shard for production environments.\nSingle-shard sharded clusters don't provide the same benefits as multi-shard configurations\nThe upper bound is the hard limit Atlas enforces on shards per cluster. The limit\neffective for a project may be lower (80 by default) and is validated by Atlas.",
+                    "maximum": 1000,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "regionConfigs": {
-                    "description": "Hardware specifications for nodes set for a given region.\nEach regionConfigs object describes the region's priority in elections and the number and type of MongoDB nodes that MongoDB Cloud deploys to the region.\nEach regionConfigs object must have either an analyticsSpecs object, electableSpecs object, or readOnlySpecs object.\nTenant clusters only require electableSpecs. Dedicated clusters can specify any of these specifications, but must have at least one electableSpecs object within a replicationSpec.\nEvery hardware specification must use the same instanceSize.",
+                    "description": "Hardware specifications for nodes set for a given region.\nEach regionConfigs object describes the region's priority in elections and the number and type of MongoDB nodes that MongoDB Cloud deploys to the region.\nEach regionConfigs object must have either an analyticsSpecs object, electableSpecs object, or readOnlySpecs object.\nTenant clusters only require electableSpecs. Dedicated clusters can specify any of these specifications, but must have at least one electableSpecs object within a replicationSpec.\nAnalytics nodes can use a different instanceSize from electable and read-only nodes.",
                     "items": {
                       "properties": {
                         "analyticsAutoScaling": {
-                          "description": "Options that determine how this cluster handles resource scaling for analytics nodes specifically.\nWhen set, must match across all regionConfigs. Atlas requires all autoScaling objects to be consistent.",
+                          "description": "Options that determine how this cluster handles resource scaling for analytics nodes.\nThese settings are independent of autoScaling and do not have to match it.\nAtlas requires analyticsAutoScaling settings to match across all regionConfigs in all replicationSpecs.\nAtlas validates analytics instance sizes against these settings, not the autoScaling limits.\nWhen compute.enabled is true, Atlas Kubernetes Operator does not revert analytics instance size changes made by Atlas auto-scaling.\nWhen compute.enabled is false, Atlas Kubernetes Operator reconciles the instance size specified in analyticsSpecs.",
                           "properties": {
                             "compute": {
                               "description": "Collection of settings that configure how a deployment might scale its deployment tier and whether the deployment can scale down.",
@@ -241,15 +257,15 @@
                                   "type": "boolean"
                                 },
                                 "maxInstanceSize": {
-                                  "description": "Maximum instance size to which your deployment can automatically scale (such as M40). Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                                  "description": "Maximum instance size to which your deployment can automatically scale (such as M40).\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                                   "type": "string"
                                 },
                                 "minInstanceSize": {
-                                  "description": "Minimum instance size to which your deployment can automatically scale (such as M10). Atlas requires this parameter if \"autoScaling.compute.scaleDownEnabled\" : true.",
+                                  "description": "Minimum instance size to which your deployment can automatically scale (such as M10).\nAtlas requires this parameter when scaleDownEnabled is true in the same compute configuration.",
                                   "type": "string"
                                 },
                                 "scaleDownEnabled": {
-                                  "description": "Flag that indicates whether the deployment tier may scale down. Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                                  "description": "Flag that indicates whether the deployment tier may scale down.\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                                   "type": "boolean"
                                 }
                               },
@@ -288,7 +304,7 @@
                               "type": "string"
                             },
                             "instanceSize": {
-                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all the data-bearing hosts in your instance size.",
+                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all nodes of this type in this region.",
                               "type": "string"
                             },
                             "nodeCount": {
@@ -300,7 +316,7 @@
                           "additionalProperties": false
                         },
                         "autoScaling": {
-                          "description": "Options that determine how this cluster handles resource scaling.",
+                          "description": "Options that determine how this cluster handles resource scaling for electable and read-only nodes.\nAtlas requires autoScaling settings to match across all regionConfigs in all replicationSpecs.",
                           "properties": {
                             "compute": {
                               "description": "Collection of settings that configure how a deployment might scale its deployment tier and whether the deployment can scale down.",
@@ -310,15 +326,15 @@
                                   "type": "boolean"
                                 },
                                 "maxInstanceSize": {
-                                  "description": "Maximum instance size to which your deployment can automatically scale (such as M40). Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                                  "description": "Maximum instance size to which your deployment can automatically scale (such as M40).\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                                   "type": "string"
                                 },
                                 "minInstanceSize": {
-                                  "description": "Minimum instance size to which your deployment can automatically scale (such as M10). Atlas requires this parameter if \"autoScaling.compute.scaleDownEnabled\" : true.",
+                                  "description": "Minimum instance size to which your deployment can automatically scale (such as M10).\nAtlas requires this parameter when scaleDownEnabled is true in the same compute configuration.",
                                   "type": "string"
                                 },
                                 "scaleDownEnabled": {
-                                  "description": "Flag that indicates whether the deployment tier may scale down. Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                                  "description": "Flag that indicates whether the deployment tier may scale down.\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                                   "type": "boolean"
                                 }
                               },
@@ -366,7 +382,7 @@
                               "type": "string"
                             },
                             "instanceSize": {
-                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all the data-bearing hosts in your instance size.",
+                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all nodes of this type in this region.",
                               "type": "string"
                             },
                             "nodeCount": {
@@ -408,7 +424,7 @@
                               "type": "string"
                             },
                             "instanceSize": {
-                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all the data-bearing hosts in your instance size.",
+                              "description": "Hardware specification for the instance sizes in this region.\nEach instance size has a default storage and memory capacity.\nThe instance size you select applies to all nodes of this type in this region.",
                               "type": "string"
                             },
                             "nodeCount": {
@@ -920,15 +936,15 @@
                           "type": "boolean"
                         },
                         "maxInstanceSize": {
-                          "description": "Maximum instance size to which your deployment can automatically scale (such as M40). Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                          "description": "Maximum instance size to which your deployment can automatically scale (such as M40).\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                           "type": "string"
                         },
                         "minInstanceSize": {
-                          "description": "Minimum instance size to which your deployment can automatically scale (such as M10). Atlas requires this parameter if \"autoScaling.compute.scaleDownEnabled\" : true.",
+                          "description": "Minimum instance size to which your deployment can automatically scale (such as M10).\nAtlas requires this parameter when scaleDownEnabled is true in the same compute configuration.",
                           "type": "string"
                         },
                         "scaleDownEnabled": {
-                          "description": "Flag that indicates whether the deployment tier may scale down. Atlas requires this parameter if \"autoScaling.compute.enabled\" : true.",
+                          "description": "Flag that indicates whether the deployment tier may scale down.\nAtlas requires this parameter when enabled is true in the same compute configuration.",
                           "type": "boolean"
                         }
                       },
@@ -1203,6 +1219,10 @@
           },
           "type": "object",
           "additionalProperties": false
+        },
+        "databaseEdition": {
+          "description": "DatabaseEdition is the database edition Atlas assigned to the cluster, either CORE or\nINFINITE. Atlas picks a default when spec.deploymentSpec.databaseEdition is left unset,\nso this reports the edition actually in effect rather than the one requested.",
+          "type": "string"
         },
         "managedNamespaces": {
           "description": "List that contains a namespace for a Global Cluster. MongoDB Atlas manages this cluster.",

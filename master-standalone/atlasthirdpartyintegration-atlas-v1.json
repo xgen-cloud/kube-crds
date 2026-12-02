@@ -491,6 +491,10 @@
         "id": {
           "description": "ID of the third party integration resource in Atlas",
           "type": "string"
+        },
+        "observedGeneration": {
+          "format": "int64",
+          "type": "integer"
         }
       },
       "type": "object",
