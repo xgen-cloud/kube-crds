@@ -46,9 +46,7 @@
             }
           },
           "required": [
-            "provider",
-            "region",
-            "tier"
+            "region"
           ],
           "type": "object",
           "additionalProperties": false
